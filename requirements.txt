@@ -5,3 +5,20 @@ python-dotenv
 pymupdf
 pymupdf4llm
 requests
+
+# Conversion providers (src/ingestion/providers/) — only the
+# packages for the provider(s) you actually use are required; provider
+# 1 (pymupdf, above) needs nothing extra. See .env.example for the
+# matching API keys/config.
+langchain-community    # provider: langchain (src/ingestion/providers/langchain_unstructured.py)
+unstructured-client    # provider: langchain
+langchain-docling       # provider: docling    (src/ingestion/providers/docling_langchain.py)
+docling                # provider: docling    (PDF parsing + layout models; needs PyTorch)
+langchain-text-splitters  # pipeline: langchain (src/pipelines/langchain_docling.py)
+
+# Embedding providers (src/embeddings/) — only the packages for the
+# provider(s) you actually use are required; the others can be
+# skipped. See .env.example for the matching API keys/config.
+openai            # provider: openai   (src/embeddings/providers/openai_direct.py)
+langchain         # provider: langchain (src/embeddings/providers/langchain_openai.py)
+langchain-openai  # provider: langchain
