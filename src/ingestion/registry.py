@@ -8,7 +8,7 @@ picking "pymupdf" doesn't require langchain_community to be installed,
 and vice versa, and an unimplemented placeholder option doesn't need
 any package at all.
 
-To add a real implementation for option 3/4/5 later: write a new class
+To add a real implementation for option 4/5 later: write a new class
 in providers/ (copy providers/langchain_unstructured.py as a
 template), then replace that option's `factory` below with one that
 imports and returns it — nothing else in this file, converter.py, or
@@ -30,6 +30,7 @@ class ProviderSpec:
     label: str
     factory: Callable[[], "ConversionProvider"]
     implemented: bool = True
+    supported_types: frozenset[str] = frozenset({"pdf"})
 
 
 def _load_pymupdf() -> "ConversionProvider":
@@ -44,6 +45,14 @@ def _load_langchain() -> "ConversionProvider":
     )
 
     return LangChainConversionProvider()
+
+
+def _load_docling() -> "ConversionProvider":
+    from src.ingestion.providers.docling_langchain import (
+        DoclingConversionProvider,
+    )
+
+    return DoclingConversionProvider()
 
 
 def _load_placeholder(number: int) -> Callable[[], "ConversionProvider"]:
@@ -67,10 +76,10 @@ PROVIDERS: list[ProviderSpec] = [
         factory=_load_langchain,
     ),
     ProviderSpec(
-        id="option3",
-        label="Option 3 — not yet specified",
-        factory=_load_placeholder(3),
-        implemented=False,
+        id="docling",
+        label="Docling via LangChain (local, open source, many formats, no API key)",
+        factory=_load_docling,
+        supported_types=frozenset({"pdf", "docx", "pptx", "html"}),
     ),
     ProviderSpec(
         id="option4",

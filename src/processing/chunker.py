@@ -66,6 +66,7 @@ def chunk_element(element: dict, instrument: dict) -> list[dict]:
     base_meta = {
         "doc_id": doc_id,
         "doc_title": instrument.get("title"),
+        "pipeline": "native",
         "element_id": element["id"],
         "element_type": element.get("type", "section"),
         "element_number": element.get("number"),

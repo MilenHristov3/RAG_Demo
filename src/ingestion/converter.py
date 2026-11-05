@@ -16,8 +16,6 @@ OUTPUT_DIR = Path("data/extracted")
 
 SUPPORTED_TYPES = {"pdf", "html", "txt", "docx", "xml"}
 
-DEFAULT_PROVIDER_ID = PROVIDERS[0].id
-
 
 def choose_file_type() -> str:
     print()
@@ -69,25 +67,62 @@ def choose_file(extension: str) -> Path | None:
         return None
 
 
-def print_provider_menu() -> None:
+def providers_for(file_type: str | None):
+    """Providers that can convert `file_type` (all of them if None)."""
+
+    return [
+        spec
+        for spec in PROVIDERS
+        if file_type is None or file_type in spec.supported_types
+    ]
+
+
+def default_provider_for(file_type: str) -> str | None:
+    """First implemented provider that supports this file type."""
+
+    for spec in providers_for(file_type):
+        if spec.implemented:
+            return spec.id
+
+    return None
+
+
+def print_provider_menu(file_type: str | None = None) -> None:
     print()
-    print("PDF conversion methods:")
 
-    for index, spec in enumerate(PROVIDERS, start=1):
+    if file_type:
+        print(f"{file_type.upper()} conversion methods:")
+    else:
+        print("Conversion methods:")
+
+    for index, spec in enumerate(providers_for(file_type), start=1):
         tag = "" if spec.implemented else "  [not yet implemented]"
+        formats = ", ".join(sorted(spec.supported_types))
         print(f"  {index}. {spec.label}  (--provider {spec.id}){tag}")
+        print(f"       formats: {formats}")
 
 
-def prompt_for_provider() -> str:
-    """Interactive menu for picking a PDF conversion method. Returns
-    the chosen provider's id, or the default if the entry is empty or
-    invalid — a bad entry never silently aborts the conversion."""
+def prompt_for_provider(file_type: str = "pdf") -> str | None:
+    """Interactive menu for picking a conversion method for this file
+    type. Returns the chosen provider's id, or the default if the entry
+    is empty or invalid — a bad entry never silently aborts. Returns
+    None if no provider handles this file type."""
 
-    print_provider_menu()
-    raw = input(f"Choose a method [1. {PROVIDERS[0].id}]: ").strip()
+    options = providers_for(file_type)
+    default_id = default_provider_for(file_type)
+
+    if not options or default_id is None:
+        return None
+
+    if len(options) == 1:
+        print(f"\nUsing {options[0].label} (the only method for {file_type.upper()}).")
+        return options[0].id
+
+    print_provider_menu(file_type)
+    raw = input(f"Choose a method [1. {options[0].id}]: ").strip()
 
     if not raw:
-        return DEFAULT_PROVIDER_ID
+        return default_id
 
     try:
         index = int(raw) - 1
@@ -95,13 +130,13 @@ def prompt_for_provider() -> str:
         if index < 0:
             raise ValueError
 
-        return PROVIDERS[index].id
+        return options[index].id
     except (ValueError, IndexError):
         print(f"'{raw}' is not one of the options above. Using default.")
-        return DEFAULT_PROVIDER_ID
+        return default_id
 
 
-def convert_pdf_file(input_path: Path, provider_id: str = DEFAULT_PROVIDER_ID) -> None:
+def convert_document_file(input_path: Path, provider_id: str) -> None:
     stem = input_path.stem
 
     markdown_path = OUTPUT_DIR / f"{stem}.md"
@@ -150,16 +185,36 @@ def warn_if_no_metadata(stem: str) -> None:
 def convert_file_by_type(
     input_path: Path,
     file_type: str,
-    provider_id: str = DEFAULT_PROVIDER_ID,
-) -> None:
-    if file_type == "pdf":
-        convert_pdf_file(input_path, provider_id=provider_id)
-    else:
-        print(f"\n{file_type.upper()} parser is not implemented yet.")
-        print("We'll add it next.")
+    provider_id: str | None = None,
+) -> bool:
+    """Convert one file. Returns False (after printing why) if no
+    suitable provider exists for this file type; raises RuntimeError /
+    NotImplementedError for provider setup problems (missing key or
+    package), which main() reports without a traceback."""
+
+    if provider_id is None:
+        provider_id = default_provider_for(file_type)
+
+    if provider_id is None:
+        print(f"\n{file_type.upper()} conversion is not implemented yet.")
+        return False
+
+    spec = get_provider_spec(provider_id)
+
+    if file_type not in spec.supported_types:
+        capable = ", ".join(s.id for s in providers_for(file_type) if s.implemented)
+        print(
+            f"\nSKIP {input_path.name}: provider '{provider_id}' does not "
+            f"support .{file_type} files."
+            + (f" Providers that do: {capable}." if capable else "")
+        )
+        return False
+
+    convert_document_file(input_path, provider_id=provider_id)
+    return True
 
 
-def run_batch(provider_id: str = DEFAULT_PROVIDER_ID) -> None:
+def run_batch(provider_id: str | None = None) -> None:
     """Convert every supported source file in data/source/."""
 
     stems = list_source_stems()
@@ -203,10 +258,7 @@ def run_interactive() -> None:
     print()
     print(f"Selected: {input_path}")
 
-    provider_id = DEFAULT_PROVIDER_ID
-
-    if file_type == "pdf":
-        provider_id = prompt_for_provider()
+    provider_id = prompt_for_provider(file_type)
 
     convert_file_by_type(input_path, file_type, provider_id=provider_id)
 
@@ -232,15 +284,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--provider",
         choices=[spec.id for spec in PROVIDERS],
         help=(
-            "PDF conversion method for --file/--all (ignored for other "
-            "file types, which aren't implemented yet). With neither "
-            "--file nor --all, the interactive menu asks for this instead."
+            "Conversion method for --file/--all. Without it, the first "
+            "provider that supports each file's type is used. With neither "
+            "--file nor --all, the interactive menu asks instead."
         ),
     )
     parser.add_argument(
         "--list-providers",
         action="store_true",
-        help="Print the available PDF conversion methods and exit.",
+        help="Print the available conversion methods and the formats each supports, then exit.",
     )
 
     return parser
@@ -255,7 +307,7 @@ def main():
 
     try:
         if args.all:
-            run_batch(provider_id=args.provider or DEFAULT_PROVIDER_ID)
+            run_batch(provider_id=args.provider)
         elif args.file:
             input_path = Path(args.file)
 
@@ -264,9 +316,10 @@ def main():
                 return
 
             file_type = input_path.suffix.lstrip(".").lower()
-            convert_file_by_type(
-                input_path, file_type, provider_id=args.provider or DEFAULT_PROVIDER_ID
-            )
+            if not convert_file_by_type(
+                input_path, file_type, provider_id=args.provider
+            ):
+                sys.exit(1)
         else:
             run_interactive()
     except (RuntimeError, NotImplementedError) as exc:

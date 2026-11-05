@@ -30,6 +30,12 @@ class ConversionProvider(ABC):
     id: str
     label: str
 
+    # File types (extensions, lower-case, no dot) this provider can
+    # convert. converter.py only offers a provider for a file type it
+    # lists here. Registry entries (registry.py) carry the same set so
+    # the menu can be built without instantiating the provider.
+    supported_types: frozenset[str] = frozenset({"pdf"})
+
     @abstractmethod
     def convert(
         self,
