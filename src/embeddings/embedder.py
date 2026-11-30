@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ from src.common.docmeta import list_source_stems  # noqa: E402
 from src.embeddings.registry import PROVIDERS, get_provider_spec  # noqa: E402
 
 EXTRACTED_DIR = Path("data/extracted")
-BATCH_SIZE = 64
+BATCH_SIZE = 16
 
 
 def print_provider_menu() -> None:
@@ -53,6 +54,10 @@ def prompt_for_provider() -> str:
     except (ValueError, IndexError):
         print(f"'{raw}' is not one of the options above.")
         sys.exit(1)
+
+
+def text_sha1(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
 def embed_stem(
@@ -90,16 +95,26 @@ def embed_stem(
 
     output_path = extracted_dir / f"{stem}.embeddings.jsonl"
 
-    with output_path.open("w", encoding="utf-8") as out:
+    # Write to a temporary file and swap it in only when every chunk is
+    # done, so a crash mid-run (Ollama stopped, network error) never
+    # leaves a half-written embeddings file behind.
+    partial_path = output_path.with_name(output_path.name + ".partial")
+
+    with partial_path.open("w", encoding="utf-8") as out:
         for start in range(0, len(chunks), batch_size):
             batch = chunks[start : start + batch_size]
             vectors = provider.embed([c["text"] for c in batch])
+            done = min(start + batch_size, len(chunks))
+            print(f"  embedded {done}/{len(chunks)} chunks", flush=True)
 
             for chunk, vector in zip(batch, vectors):
                 out.write(
                     json.dumps(
                         {
                             "chunk_id": chunk["chunk_id"],
+                            # Lets the database loader notice embeddings
+                            # made from an older version of a chunk's text.
+                            "text_sha1": text_sha1(chunk["text"]),
                             "provider": provider.id,
                             "model": provider.model,
                             "dimensions": len(vector),
@@ -109,6 +124,8 @@ def embed_stem(
                     )
                     + "\n"
                 )
+
+    partial_path.replace(output_path)
 
     print(f"Input:    {input_path}")
     print(f"Output:   {output_path}")

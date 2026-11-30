@@ -1,5 +1,5 @@
 """
-Stands in for options 3-5 until they're specified. It's listed in the
+Stands in for options 4-5 until they're specified. It's listed in the
 menu (so the user can see the slot exists) but raises a clear error if
 actually selected, rather than silently doing nothing or crashing with
 an unrelated traceback.

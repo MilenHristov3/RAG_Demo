@@ -7,7 +7,7 @@ This means picking "LangChain" doesn't require the `openai` package to
 be installed, and vice versa, and an unimplemented placeholder option
 doesn't need any package at all.
 
-To add a real implementation for option 3/4/5 later: write a new class
+To add a real implementation for option 4/5 later: write a new class
 in providers/ (copy providers/openai_direct.py as a template), then
 replace that option's `factory` below with one that imports and
 returns it — nothing else in this file, embedder.py, or the CLI needs
@@ -43,6 +43,12 @@ def _load_langchain() -> "EmbeddingProvider":
     return LangChainEmbeddingProvider()
 
 
+def _load_ollama() -> "EmbeddingProvider":
+    from src.embeddings.providers.ollama_local import OllamaEmbeddingProvider
+
+    return OllamaEmbeddingProvider()
+
+
 def _load_placeholder(number: int) -> Callable[[], "EmbeddingProvider"]:
     def factory() -> "EmbeddingProvider":
         from src.embeddings.providers.placeholder import PlaceholderEmbeddingProvider
@@ -64,10 +70,9 @@ PROVIDERS: list[ProviderSpec] = [
         factory=_load_langchain,
     ),
     ProviderSpec(
-        id="option3",
-        label="Option 3 — not yet specified",
-        factory=_load_placeholder(3),
-        implemented=False,
+        id="ollama",
+        label="Ollama (local embedding model, no API key; default bge-m3)",
+        factory=_load_ollama,
     ),
     ProviderSpec(
         id="option4",

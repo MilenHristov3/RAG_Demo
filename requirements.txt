@@ -19,6 +19,8 @@ langchain-text-splitters  # pipeline: langchain (src/pipelines/langchain_docling
 # Embedding providers (src/embeddings/) — only the packages for the
 # provider(s) you actually use are required; the others can be
 # skipped. See .env.example for the matching API keys/config.
+# provider: ollama (src/embeddings/providers/ollama_local.py) needs no extra
+# package — it uses `requests` (above) and a running Ollama with bge-m3 pulled.
 openai            # provider: openai   (src/embeddings/providers/openai_direct.py)
 langchain         # provider: langchain (src/embeddings/providers/langchain_openai.py)
 langchain-openai  # provider: langchain
